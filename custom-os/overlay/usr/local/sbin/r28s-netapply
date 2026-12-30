@@ -53,8 +53,10 @@ case "${WIFI_DTIM}" in ''|*[!0-9]*) WIFI_DTIM=2 ;; esac
 if [ "${WAN_IF}" = "eth0" ] && [ "${LAN_IF}" = "eth1" ]; then
     for _nw in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
         read -r _rw _rl < <(/usr/local/sbin/r28s-ifmap "${WAN_IF}" "${LAN_IF}")
-        _d1="$(basename "$(readlink -f "/sys/class/net/${_rw}/device/driver" 2>/dev/null || true)")"
-        _d2="$(basename "$(readlink -f "/sys/class/net/${_rl}/device/driver" 2>/dev/null || true)")"
+        _p1="$(readlink -f "/sys/class/net/${_rw}/device/driver" 2>/dev/null || true)"
+        _p2="$(readlink -f "/sys/class/net/${_rl}/device/driver" 2>/dev/null || true)"
+        _d1="${_p1##*/}"
+        _d2="${_p2##*/}"
         if [ -n "${_d1}" ] && [ -n "${_d2}" ] && [ "${_rw}" != "${_rl}" ]; then
             WAN_IF="${_rw}"
             LAN_IF="${_rl}"
@@ -416,7 +418,7 @@ fi
 # Fallback: if OpenRC did not spawn dnsmasq yet, launch it directly so LAN DHCP always works
 if command -v dnsmasq >/dev/null 2>&1 && ! pgrep -x dnsmasq >/dev/null 2>&1; then
     echo "[$(date -u +%FT%TZ)] WARN: rc-service did not start dnsmasq, launching directly"
-    /usr/sbin/dnsmasq -C /etc/dnsmasq.conf >/dev/null 2>&1 || true
+    /usr/sbin/dnsmasq -C /etc/dnsmasq.conf >>/var/log/r28s/netapply.log 2>&1 || true
 fi
 echo "[$(date -u +%FT%TZ)] dnsmasq running=$(pgrep -x dnsmasq >/dev/null 2>&1 && echo yes || echo no)"
 

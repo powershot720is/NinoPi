@@ -40,17 +40,25 @@ start() {
             if [ "${disk}" = "${root_src}" ]; then
                 disk="${root_src%2}"
             fi
-            if [ -b "${disk}" ] && command -v parted >/dev/null 2>&1 && command -v resize2fs >/dev/null 2>&1; then
-                parted -s "${disk}" resizepart "${partnum}" 100% >/var/log/r28s/firstboot-resize.log 2>&1 || \
-                    parted "${disk}" ---pretend-input-tty resizepart "${partnum}" 100% >/var/log/r28s/firstboot-resize.log 2>&1 || true
-                resize2fs "${root_src}" >>/var/log/r28s/firstboot-resize.log 2>&1 || true
+            if [ -b "${disk}" ] && command -v sfdisk >/dev/null 2>&1 && command -v resize2fs >/dev/null 2>&1; then
+                {
+                    echo "[firstboot] expanding ${root_src} on ${disk} (part ${partnum})"
+                    printf ', +\n' | timeout 15 sfdisk --no-reread --force -N "${partnum}" "${disk}" || true
+                    command -v partx >/dev/null 2>&1 && timeout 10 partx -u "${disk}" || true
+                    command -v partprobe >/dev/null 2>&1 && timeout 10 partprobe "${disk}" || true
+                    timeout 45 resize2fs "${root_src}" || true
+                } >/var/log/r28s/firstboot-resize.log 2>&1 || true
+            elif [ -b "${disk}" ] && command -v parted >/dev/null 2>&1 && command -v resize2fs >/dev/null 2>&1; then
+                # Always keep -s and timeout so parted can NEVER block waiting for TTY input at boot
+                timeout 15 parted -s "${disk}" resizepart "${partnum}" 100% </dev/null >/var/log/r28s/firstboot-resize.log 2>&1 || true
+                timeout 45 resize2fs "${root_src}" >>/var/log/r28s/firstboot-resize.log 2>&1 || true
             fi
             ;;
     esac
 
     # Generate SSH host keys if missing
     if command -v ssh-keygen >/dev/null 2>&1; then
-        ssh-keygen -A >/dev/null 2>&1 || true
+        timeout 20 ssh-keygen -A >/dev/null 2>&1 || true
     fi
 
     touch "${marker}"

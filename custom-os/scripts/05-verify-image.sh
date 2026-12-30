@@ -147,6 +147,9 @@ done
 if grep -q '^rc_need=' "${MNT}/etc/conf.d/dnsmasq" 2>/dev/null; then
     MISSING_RC="${MISSING_RC} dnsmasq-rc_need-deadlock"
 fi
+if grep -q 'parted.*---pretend-input-tty' "${MNT}/etc/init.d/r28s-firstboot" 2>/dev/null; then
+    MISSING_RC="${MISSING_RC} firstboot-parted-hang"
+fi
 [ -x "${MNT}/usr/local/sbin/r28s-autologin" ] || MISSING_RC="${MISSING_RC} r28s-autologin-not-exec"
 [ -x "${MNT}/usr/local/sbin/r28s-udhcpc-script" ] || MISSING_RC="${MISSING_RC} r28s-udhcpc-script-not-exec"
 [ -x "${MNT}/usr/local/sbin/r28s-ifmap" ] || MISSING_RC="${MISSING_RC} r28s-ifmap-not-exec"
