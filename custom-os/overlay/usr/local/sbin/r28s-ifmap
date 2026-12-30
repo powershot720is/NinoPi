@@ -31,12 +31,12 @@ if [ "${cfg_wan}" = "eth0" ] && [ "${cfg_lan}" = "eth1" ]; then
                 ;;
         esac
     done
-    # NanoPi R28S hardware mapping:
-    #   WAN = SoC GMAC1 + RTL8211F PHY (rk_gmac-dwmac)
-    #   LAN = PCIe Realtek RTL8111H (r8169)
+    # NanoPi R28S physical case/PCB mapping:
+    #   WAN = PCIe Realtek RTL8111H (r8169)
+    #   LAN = SoC GMAC1 + RTL8211F PHY (rk_gmac-dwmac)
     if [ -n "${gmac_if}" ] && [ -n "${pcie_if}" ] && [ "${gmac_if}" != "${pcie_if}" ]; then
-        resolved_wan="${gmac_if}"
-        resolved_lan="${pcie_if}"
+        resolved_wan="${pcie_if}"
+        resolved_lan="${gmac_if}"
     fi
 fi
 

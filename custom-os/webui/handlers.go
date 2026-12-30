@@ -238,7 +238,7 @@ func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleConntrack(w http.ResponseWriter, r *http.Request) {
-	out, err := runCmdStdout(5*time.Second, "conntrack", "-L", "-o", "extended")
+	out, err := runCmdStdout(5*time.Second, "conntrack", "-L")
 	if err != nil {
 		// Fallback to /proc/net/nf_conntrack
 		if b, e2 := os.ReadFile("/proc/net/nf_conntrack"); e2 == nil {
