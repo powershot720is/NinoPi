@@ -251,12 +251,16 @@ FWD_FINAL_RULE=""
 [ "${FW_FWD_ACT}" = "reject" ] && FWD_FINAL_RULE="        reject\n"
 
 ANDROID_BR=""
+ANDROID_BR_IN_RULE=""
+ANDROID_BR_FWD_RULE=""
 if command -v docker >/dev/null 2>&1; then
     NET_ID="$(docker network inspect -f '{{.Id}}' r28s-android 2>/dev/null || true)"
     if [ -n "${NET_ID}" ]; then
         CAND="br-${NET_ID:0:12}"
         if ip link show "${CAND}" >/dev/null 2>&1; then
             ANDROID_BR="${CAND}"
+            ANDROID_BR_IN_RULE="        iifname \"${ANDROID_BR}\" accept\n"
+            ANDROID_BR_FWD_RULE="        iifname \"${ANDROID_BR}\" oifname { \"${WAN_EGRESS}\", \"wg*\", \"awg*\", \"tun*\" } accept\n"
         fi
     fi
 fi
@@ -460,7 +464,7 @@ $(printf '%b' "${ICMP_RULES}")
         iifname "wg*" accept
         iifname "awg*" accept
         iifname "tun*" accept
-        iifname "br-*" accept
+$(printf '%b' "${ANDROID_BR_IN_RULE}")
 
         # DHCP client replies on WAN and optional guarded management access
         iifname "${WAN_EGRESS}" udp sport 67 udp dport 68 accept
@@ -495,7 +499,7 @@ $(printf '%b' "${SMB_RULE_FWD}")
 $(printf '%b' "${OUTGOING_FWD_RULES}")
         iifname { "wg*", "awg*", "tun*" } oifname "br-lan" accept
         iifname "docker0" oifname { "${WAN_EGRESS}", "wg*", "awg*", "tun*" } accept
-        iifname "br-*" oifname { "${WAN_EGRESS}", "wg*", "awg*", "tun*" } accept
+$(printf '%b' "${ANDROID_BR_FWD_RULE}")
 $(printf '%b' "${FORWARD_ALLOW_LINES}")
 $(printf '%b' "${FWD_FINAL_RULE}")
     }
@@ -523,13 +527,16 @@ EOF
 }
 
 render_nft 1 1 1
-if ! nft -c -f "${NFT_FILE}" >/dev/null 2>&1; then
+if ! nft_err="$(nft -c -f "${NFT_FILE}" 2>&1)"; then
+    echo "[$(date -u +%FT%TZ)] WARN: nft check failed with feeds+logging, stripping log prefix: ${nft_err}" >&2
     sed -i '/log prefix/d' "${NFT_FILE}"
 fi
-if ! nft -c -f "${NFT_FILE}" >/dev/null 2>&1; then
+if ! nft_err="$(nft -c -f "${NFT_FILE}" 2>&1)"; then
     # Fallback without dynamic feed includes if a downloaded list had a bad entry
+    echo "[$(date -u +%FT%TZ)] WARN: nft check still failed, falling back without dynamic feeds: ${nft_err}" >&2
     render_nft 0 0 0
-    if ! nft -c -f "${NFT_FILE}" >/dev/null 2>&1; then
+    if ! nft_err2="$(nft -c -f "${NFT_FILE}" 2>&1)"; then
+        echo "[$(date -u +%FT%TZ)] WARN: nft check failed without feeds, stripping log prefix: ${nft_err2}" >&2
         sed -i '/log prefix/d' "${NFT_FILE}"
     fi
 fi

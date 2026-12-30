@@ -848,6 +848,20 @@ func (s *Server) handleDiag(w http.ResponseWriter, r *http.Request) {
 		out, err = runCmd(10*time.Second, "sh", "-c", "lsusb -t 2>&1; echo '---'; lsusb 2>&1")
 	case "lsblk":
 		out, err = runCmd(10*time.Second, "lsblk", "-o", "NAME,SIZE,FSTYPE,MOUNTPOINT,MODEL,TRAN")
+	case "dmesg_hw":
+		out, err = runCmd(10*time.Second, "sh", "-c", "dmesg 2>&1 | grep -iE 'gmac|stmmac|mdio|phy|aic8800|sdio|mmc|usb|oom|error|fail' | tail -n 160")
+	case "rc_status":
+		out, err = runCmd(10*time.Second, "rc-status", "-a")
+	case "ip_info":
+		out, err = runCmd(10*time.Second, "sh", "-c", "ip -br addr 2>&1; echo '--- routes ---'; ip route 2>&1; echo '--- rules ---'; ip rule 2>&1")
+	case "nft_rules":
+		out, err = runCmd(10*time.Second, "sh", "-c", "nft list table inet r28s 2>&1 | head -n 160")
+	case "singbox_check":
+		out, err = runCmd(10*time.Second, "sh", "-c", "sing-box version 2>&1; echo '--- check ---'; if [ -s /etc/sing-box/config.json ]; then sing-box check -c /etc/sing-box/config.json 2>&1 && echo 'OK'; else echo 'config.json missing'; fi")
+	case "vpn_status":
+		out, err = runCmd(10*time.Second, "sh", "-c", "echo '--- lsmod ---'; lsmod 2>&1 | grep -E 'aic8800|amneziawg|wireguard' || echo '(none)'; echo '--- wg ---'; wg show 2>&1 || true; echo '--- awg ---'; awg show 2>&1 || true")
+	case "mem_info":
+		out, err = runCmd(10*time.Second, "sh", "-c", "free -m 2>&1; echo '--- swap ---'; cat /proc/swaps 2>&1; echo '--- ps ---'; ps aux 2>&1 | head -n 40 || ps 2>&1 | head -n 40")
 	default:
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "unknown tool"})
 		return

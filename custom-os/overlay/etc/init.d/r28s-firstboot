@@ -41,8 +41,8 @@ start() {
                 disk="${root_src%2}"
             fi
             if [ -b "${disk}" ] && command -v parted >/dev/null 2>&1 && command -v resize2fs >/dev/null 2>&1; then
-                parted -s "${disk}" ---pretend-input-tty resizepart "${partnum}" 100% >/var/log/r28s/firstboot-resize.log 2>&1 || \
-                    parted -s "${disk}" resizepart "${partnum}" 100% >/var/log/r28s/firstboot-resize.log 2>&1 || true
+                parted -s "${disk}" resizepart "${partnum}" 100% >/var/log/r28s/firstboot-resize.log 2>&1 || \
+                    parted "${disk}" ---pretend-input-tty resizepart "${partnum}" 100% >/var/log/r28s/firstboot-resize.log 2>&1 || true
                 resize2fs "${root_src}" >>/var/log/r28s/firstboot-resize.log 2>&1 || true
             fi
             ;;

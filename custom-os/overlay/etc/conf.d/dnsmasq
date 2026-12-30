@@ -1,0 +1,2 @@
+# Ensure OpenRC starts dnsmasq only after r28s-network generates /etc/dnsmasq.d/r28s.conf
+rc_need="r28s-network"

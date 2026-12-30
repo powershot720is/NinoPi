@@ -101,7 +101,9 @@ jobs:
               --xz-level "${{ inputs.xz_level }}"
 
       - name: Verify image (11 read-only checks)
+        shell: bash
         run: |
+          set -euo pipefail
           sudo env \
             COS_WORK_DIR="${COS_WORK_DIR}" \
             COS_OUT_DIR="${COS_OUT_DIR}" \

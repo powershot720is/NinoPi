@@ -93,6 +93,11 @@ if [ -s "${K_CFG}" ] \
     && grep -q '^CONFIG_CGROUP_BPF=y$' "${K_CFG}" \
     && grep -q '^CONFIG_NETFILTER_XTABLES_LEGACY=y$' "${K_CFG}" \
     && grep -q '^CONFIG_IP_NF_RAW=y$' "${K_CFG}" \
+    && grep -q '^CONFIG_NF_CONNTRACK_MARK=y$' "${K_CFG}" \
+    && grep -q '^CONFIG_NETFILTER_XT_MATCH_PHYSDEV=y$' "${K_CFG}" \
+    && grep -q '^CONFIG_NETFILTER_XT_TARGET_TCPMSS=y$' "${K_CFG}" \
+    && grep -q '^CONFIG_NETFILTER_XT_TARGET_REDIRECT=y$' "${K_CFG}" \
+    && grep -q '^CONFIG_IP_NF_TARGET_REDIRECT=y$' "${K_CFG}" \
     && ! grep -qE '^CONFIG_(DRM|SOUND|MEDIA_SUPPORT)=[ym]$' "${K_CFG}"; then
     ok "6/11 Kernel config verified (initrd/reset-gpio/binderfs/zram/nftables ON; DRM/SOUND/MEDIA OFF)"
 else
@@ -120,12 +125,27 @@ for b in nft dnsmasq docker adb sing-box wg jq hostapd iw lsusb; do
 done
 [ -z "${MISSING_BINS}" ] && ok "8/11 Key router/VPN/Android binaries present" || bad "8/11 Missing binaries:${MISSING_BINS}"
 
-# 9. OpenRC runlevel links, /etc/network/interfaces, autologin & libbrotlienc
+# 9. OpenRC runlevel links (resolved inside ${MNT}, not on host), configs, autologin & libbrotlienc
 MISSING_RC=""
-for l in etc/network/interfaces etc/docker/daemon.json usr/local/sbin/r28s-autologin usr/local/sbin/r28s-dockerctl usr/lib/libbrotlienc.so.1 etc/runlevels/sysinit/cgroups etc/runlevels/boot/networking etc/runlevels/boot/r28s-zram etc/runlevels/boot/r28s-firstboot etc/runlevels/boot/r28s-network etc/runlevels/boot/r28s-firewall etc/runlevels/default/containerd etc/runlevels/default/docker etc/runlevels/default/r28s-webui etc/runlevels/default/r28s-vpn-watch etc/runlevels/default/dnsmasq etc/runlevels/default/sshd; do
-    [ -e "${MNT}/${l}" ] || MISSING_RC="${MISSING_RC} ${l}"
+check_in_mnt() {
+    local rel="$1"
+    local full="${MNT}/${rel}"
+    if [ -L "${full}" ]; then
+        local tgt
+        tgt="$(readlink "${full}")"
+        case "${tgt}" in
+            /*) [ -e "${MNT}${tgt}" ] || return 1 ;;
+            *)  [ -e "$(dirname "${full}")/${tgt}" ] || return 1 ;;
+        esac
+        return 0
+    fi
+    [ -e "${full}" ]
+}
+for l in etc/network/interfaces etc/docker/daemon.json etc/conf.d/dnsmasq etc/amnezia/amneziawg usr/local/sbin/r28s-autologin usr/local/sbin/r28s-dockerctl usr/local/sbin/r28s-udhcpc-script usr/lib/libbrotlienc.so.1 etc/runlevels/sysinit/cgroups etc/runlevels/boot/networking etc/runlevels/boot/r28s-zram etc/runlevels/boot/r28s-firstboot etc/runlevels/boot/r28s-network etc/runlevels/boot/r28s-firewall etc/runlevels/default/containerd etc/runlevels/default/docker etc/runlevels/default/r28s-webui etc/runlevels/default/r28s-vpn-watch etc/runlevels/default/dnsmasq etc/runlevels/default/sshd; do
+    check_in_mnt "${l}" || MISSING_RC="${MISSING_RC} ${l}"
 done
 [ -x "${MNT}/usr/local/sbin/r28s-autologin" ] || MISSING_RC="${MISSING_RC} r28s-autologin-not-exec"
+[ -x "${MNT}/usr/local/sbin/r28s-udhcpc-script" ] || MISSING_RC="${MISSING_RC} r28s-udhcpc-script-not-exec"
 [ -z "${MISSING_RC}" ] && ok "9/11 OpenRC runlevels, autologin, and libbrotlienc OK" || bad "9/11 Missing runlevel links/files:${MISSING_RC}"
 
 # 10. Overlay scripts are pure LF and executable

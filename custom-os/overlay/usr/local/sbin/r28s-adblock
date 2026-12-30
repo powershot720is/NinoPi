@@ -5,7 +5,7 @@ set -euo pipefail
 BLOCK_URL="https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts"
 BLOCK_FILE="/etc/dnsmasq.d/99-adblock.conf"
 BLOCK_BAK="/var/lib/r28s/adblock.domains"
-MAX_DOMAINS=40000
+MAX_DOMAINS=25000
 
 cmd="${1:-status}"
 case "${cmd}" in
@@ -30,7 +30,16 @@ case "${cmd}" in
         curl -fSL --retry 3 --connect-timeout 20 -o "${tmp}" "${BLOCK_URL}"
         awk '/^0\.0\.0\.0[ \t]+/ { d=$2; if (d != "0.0.0.0" && d != "localhost" && d ~ /^[A-Za-z0-9.-]+$/) print "address=/" d "/" }' "${tmp}" \
             | sort -u | head -n "${MAX_DOMAINS}" > "${BLOCK_BAK}"
+        prev="$(mktemp /tmp/r28s-adblock-prev.XXXXXX)"
+        [ -f "${BLOCK_FILE}" ] && cp -f "${BLOCK_FILE}" "${prev}" || : > "${prev}"
         cp -f "${BLOCK_BAK}" "${BLOCK_FILE}"
+        if command -v dnsmasq >/dev/null 2>&1 && ! dnsmasq --test >/dev/null 2>&1; then
+            echo "ERROR: dnsmasq --test failed for adblock list, rolling back" >&2
+            if [ -s "${prev}" ]; then mv -f "${prev}" "${BLOCK_FILE}"; else rm -f "${BLOCK_FILE}"; fi
+            rm -f "${prev}"
+            exit 1
+        fi
+        rm -f "${prev}"
         rc-service dnsmasq restart >/dev/null 2>&1 || true
         "${0}" status
         ;;

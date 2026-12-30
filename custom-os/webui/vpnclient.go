@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/url"
@@ -756,6 +757,12 @@ func buildSingBoxConfig(p VPNProfile, rp RouteProfile, st VPNClientSettings) ([]
 	}
 
 	rules := []map[string]any{}
+	if st.RouteLAN {
+		rules = append(rules, map[string]any{"action": "sniff"})
+		if st.DNSHijack {
+			rules = append(rules, map[string]any{"protocol": "dns", "action": "hijack-dns"})
+		}
+	}
 	if st.PrivateOutbound == "direct" || st.PrivateOutbound == "proxy" || st.PrivateOutbound == "block" {
 		rules = append(rules, map[string]any{
 			"ip_is_private": true,
@@ -795,15 +802,58 @@ func buildSingBoxConfig(p VPNProfile, rp RouteProfile, st VPNClientSettings) ([]
 	if len(dnsList) > 0 {
 		dnsAddr = dnsList[0]
 	}
+	dnsStrategy := ""
+	switch st.DNSQuery {
+	case "UseIPv4":
+		dnsStrategy = "ipv4_only"
+	case "UseIPv6":
+		dnsStrategy = "ipv6_only"
+	case "PreferIPv4":
+		dnsStrategy = "prefer_ipv4"
+	case "PreferIPv6":
+		dnsStrategy = "prefer_ipv6"
+	}
+	dnsServers := []map[string]any{
+		{
+			"type":        "https",
+			"tag":         "dns-remote",
+			"server":      dnsAddr,
+			"server_port": 443,
+			"path":        "/dns-query",
+			"detour":      "proxy",
+		},
+		{
+			"type":        "udp",
+			"tag":         "dns-direct",
+			"server":      dnsAddr,
+			"server_port": 53,
+			"detour":      "direct",
+		},
+	}
+	for i := 1; i < len(dnsList) && i < 4; i++ {
+		dnsServers = append(dnsServers, map[string]any{
+			"type":        "udp",
+			"tag":         fmt.Sprintf("dns-direct-%d", i+1),
+			"server":      dnsList[i],
+			"server_port": 53,
+			"detour":      "direct",
+		})
+	}
+	dnsObj := map[string]any{
+		"servers": dnsServers,
+		"final":   "dns-remote",
+	}
+	if dnsStrategy != "" {
+		dnsObj["strategy"] = dnsStrategy
+	}
+	defaultResolver := "dns-direct"
+	if st.DomainResolver == "dns-remote" {
+		defaultResolver = "dns-remote"
+	}
 
 	cfg := map[string]any{
 		"log": map[string]any{"level": "warn"},
-		"dns": map[string]any{
-			"servers": []map[string]any{
-				{"tag": "dns-remote", "address": "https://" + dnsAddr + "/dns-query", "detour": "proxy"},
-				{"tag": "dns-direct", "address": dnsAddr, "detour": "direct"},
-			},
-		},
+		"dns": dnsObj,
 		"inbounds": inbounds,
 		"outbounds": []map[string]any{
 			proxyOut,
@@ -811,9 +861,10 @@ func buildSingBoxConfig(p VPNProfile, rp RouteProfile, st VPNClientSettings) ([]
 			{"type": "block", "tag": "block"},
 		},
 		"route": map[string]any{
-			"auto_detect_interface": st.AutoDetectIface,
-			"rules":                 rules,
-			"final":                 finalOut,
+			"auto_detect_interface":   st.AutoDetectIface,
+			"default_domain_resolver": defaultResolver,
+			"rules":                   rules,
+			"final":                   finalOut,
 		},
 	}
 	return json.MarshalIndent(cfg, "", "  ")
@@ -870,6 +921,12 @@ func (s *Server) handleVPNClientState(w http.ResponseWriter, r *http.Request) {
 
 	_, sbErr := runCmd(2*time.Second, "pgrep", "-x", "sing-box")
 	sbRunning := sbErr == nil
+	_, wgErr := runCmd(2*time.Second, "ip", "link", "show", "wg0")
+	wgRunning := wgErr == nil
+	_, awgErr := runCmd(2*time.Second, "ip", "link", "show", "awg0")
+	awgRunning := awgErr == nil
+	_, ovpnErr := runCmd(2*time.Second, "pgrep", "-x", "openvpn")
+	ovpnRunning := ovpnErr == nil
 
 	sbOK, sbVer := detectCmdVersion("sing-box", "version")
 	wgOK, wgVer := detectCmdVersion("wg", "--version")
@@ -907,9 +964,9 @@ func (s *Server) handleVPNClientState(w http.ResponseWriter, r *http.Request) {
 		"active_host": activeHost,
 		"cores": []map[string]any{
 			{"id": "sing-box", "name": "sing-box (Throne / VLESS / Reality / Hysteria2)", "installed": sbOK, "version": sbVer, "running": sbRunning},
-			{"id": "wireguard", "name": "WireGuard", "installed": wgOK, "version": wgVer, "running": false},
-			{"id": "amneziawg", "name": "AmneziaWG", "installed": awgOK, "version": awgVer, "running": false},
-			{"id": "openvpn", "name": "OpenVPN", "installed": ovpnOK, "version": ovpnVer, "running": false},
+			{"id": "wireguard", "name": "WireGuard", "installed": wgOK, "version": wgVer, "running": wgRunning},
+			{"id": "amneziawg", "name": "AmneziaWG", "installed": awgOK, "version": awgVer, "running": awgRunning},
+			{"id": "openvpn", "name": "OpenVPN", "installed": ovpnOK, "version": ovpnVer, "running": ovpnRunning},
 		},
 		"zapret_installed": nfqOK,
 		"zapret_version":   nfqVer,
@@ -1353,7 +1410,31 @@ func (s *Server) handleVPNClientZapret(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "zapret": st.Zapret})
+	nfqOK, _ := detectCmdVersion("nfqws2", "--version")
+	resp := map[string]any{"ok": true, "zapret": st.Zapret}
+	if !nfqOK {
+		resp["warning"] = "nfqws2 не установлен в образе R28S-OS — настройки сохранены, но движок не запущен"
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+func (s *Server) startAutostartVPN() {
+	time.Sleep(6 * time.Second)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st := s.loadVPNStoreLocked()
+	if _, err := runCmd(2*time.Second, "pgrep", "-x", "sing-box"); err == nil {
+		return
+	}
+	for _, p := range st.ManualProfiles {
+		if p.AutoStart {
+			log.Printf("autostarting VPN profile %q (%s:%d)", p.Name, p.Host, p.Port)
+			if err := s.connectVPNProfileLocked(&st, p); err != nil {
+				log.Printf("autostart VPN profile %q failed: %v", p.Name, err)
+			}
+			return
+		}
+	}
 }
 
 func (s *Server) readConfigMap() map[string]any {

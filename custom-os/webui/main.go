@@ -281,6 +281,8 @@ func main() {
 		_ = httpSrv.Shutdown(ctx)
 	}()
 
+	go srv.startAutostartVPN()
+
 	log.Printf("r28s-webui listening on %s (config=%s)", *listenAddr, *cfgPath)
 	if err := httpSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		log.Fatalf("server error: %v", err)

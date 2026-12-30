@@ -254,8 +254,17 @@ deny_mac_file=/etc/hostapd/r28s.deny"
     } > /etc/hostapd/r28s.conf
 
     chmod 0600 /etc/hostapd/r28s.conf
-    if ! hostapd -B -P /run/hostapd-r28s.pid -f /var/log/r28s/hostapd.log /etc/hostapd/r28s.conf 2>>/var/log/r28s/hostapd.log; then
-        echo "[$(date -u +%FT%TZ)] WARN: hostapd failed with requested config, retrying safe 20MHz 802.11n WPA2 fallback" >> /var/log/r28s/hostapd.log
+    hostapd_ok=0
+    if hostapd -B -P /run/hostapd-r28s.pid -f /var/log/r28s/hostapd.log /etc/hostapd/r28s.conf 2>>/var/log/r28s/hostapd.log; then
+        sleep 1
+        if [ -f /run/hostapd-r28s.pid ] && kill -0 "$(cat /run/hostapd-r28s.pid 2>/dev/null || echo 0)" 2>/dev/null; then
+            hostapd_ok=1
+        fi
+    fi
+    if [ "${hostapd_ok}" -eq 0 ]; then
+        echo "[$(date -u +%FT%TZ)] WARN: hostapd failed with requested config (band=${WIFI_BAND} std=${WIFI_STD} ch=${WIFI_CH} width=${WIFI_WIDTH} sec=${WIFI_SEC}), retrying safe 20MHz 802.11n WPA2 fallback" >> /var/log/r28s/hostapd.log
+        pkill -f "hostapd.*r28s.conf" 2>/dev/null || true
+        rm -f /run/hostapd-r28s.pid
         SAFE_CH=6
         [ "${HW_MODE}" = "a" ] && SAFE_CH=36
         cat > /etc/hostapd/r28s.conf <<EOF
@@ -275,7 +284,9 @@ wpa_key_mgmt=WPA-PSK
 rsn_pairwise=CCMP
 EOF
         chmod 0600 /etc/hostapd/r28s.conf
-        hostapd -B -P /run/hostapd-r28s.pid -f /var/log/r28s/hostapd.log /etc/hostapd/r28s.conf 2>>/var/log/r28s/hostapd.log || true
+        if ! hostapd -B -P /run/hostapd-r28s.pid -f /var/log/r28s/hostapd.log /etc/hostapd/r28s.conf 2>>/var/log/r28s/hostapd.log; then
+            echo "[$(date -u +%FT%TZ)] ERROR: hostapd fallback also failed on ${WIFI_IF}" >> /var/log/r28s/hostapd.log
+        fi
     fi
 
     if command -v iw >/dev/null 2>&1; then
@@ -299,7 +310,7 @@ if ip link show "${WAN_IF}" >/dev/null 2>&1; then
     ip link set "${WAN_IF}" up
     case "${WAN_MODE}" in
         dhcp)
-            udhcpc -b -i "${WAN_IF}" -p /run/udhcpc-wan.pid -x hostname:"${HOSTNAME_VAL}" >/var/log/r28s/wan-dhcp.log 2>&1 || true
+            udhcpc -b -i "${WAN_IF}" -p /run/udhcpc-wan.pid -s /usr/local/sbin/r28s-udhcpc-script -x hostname:"${HOSTNAME_VAL}" >/var/log/r28s/wan-dhcp.log 2>&1 || true
             ;;
         static)
             ip addr flush dev "${WAN_IF}" 2>/dev/null || true
@@ -367,6 +378,9 @@ if id dnsmasq >/dev/null 2>&1; then
     chown dnsmasq:dnsmasq /var/lib/misc /var/lib/misc/dnsmasq.leases /var/log/r28s/dnsmasq.log 2>/dev/null || true
 fi
 
+if command -v dnsmasq >/dev/null 2>&1 && ! dnsmasq --test >>/var/log/r28s/netapply.log 2>&1; then
+    echo "[$(date -u +%FT%TZ)] ERROR: dnsmasq config test failed; check /etc/dnsmasq.d/" >> /var/log/r28s/netapply.log
+fi
 if rc-service dnsmasq status >/dev/null 2>&1; then
     rc-service dnsmasq restart >/dev/null 2>&1 || true
 else

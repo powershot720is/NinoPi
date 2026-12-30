@@ -409,6 +409,16 @@ cmd_route_sync() {
         return 0
     fi
 
+    # Avoid spawning adb repeatedly when Docker/Redroid is stopped
+    if ! command -v docker >/dev/null 2>&1 || ! pgrep -x dockerd >/dev/null 2>&1; then
+        ip rule del fwmark 0x28 table 280 2>/dev/null || true
+        return 0
+    fi
+    if [ "$(docker inspect -f '{{.State.Status}}' "${CONTAINER}" 2>/dev/null || echo absent)" != "running" ]; then
+        ip rule del fwmark 0x28 table 280 2>/dev/null || true
+        return 0
+    fi
+
     if ! adb_ready; then
         [ "${quiet}" -eq 1 ] || echo "ADB not ready for route-sync" >&2
         return 1

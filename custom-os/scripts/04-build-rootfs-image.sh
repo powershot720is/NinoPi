@@ -210,6 +210,8 @@ chmod 0755 "${MNT}/usr/local/bin/r28s-webui"
 
 # Copy system overlay (pure LF, executable bits enforced)
 cp -af "${COS_DIR}/overlay/." "${MNT}/"
+mkdir -p "${MNT}/etc/amnezia/amneziawg" "${MNT}/etc/wireguard"
+chmod 0700 "${MNT}/etc/amnezia/amneziawg" "${MNT}/etc/wireguard"
 chmod 0755 "${MNT}/etc/init.d/"r28s-* "${MNT}/usr/local/sbin/"r28s-*
 cp -f "${K_ART}/oot-modules.txt" "${MNT}/etc/r28s/oot-modules.txt"
 
@@ -345,15 +347,18 @@ if [ -f "${MNT}/etc/rc.conf" ]; then
     fi
 fi
 
-# Configure OpenRC runlevels (cgroups/containerd/docker enabled for Android APK VPN)
+# Configure OpenRC runlevels (fail loudly if any required service is missing)
 for svc in devfs dmesg cgroups udev udev-trigger udev-settle; do
-    chroot "${MNT}" /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin rc-update add "${svc}" sysinit >/dev/null 2>&1 || true
+    chroot "${MNT}" /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin rc-update add "${svc}" sysinit \
+        || die "Failed to enable OpenRC sysinit service: ${svc}"
 done
 for svc in hwclock modules sysctl hostname bootmisc networking r28s-zram r28s-firstboot r28s-network r28s-firewall; do
-    chroot "${MNT}" /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin rc-update add "${svc}" boot >/dev/null 2>&1 || true
+    chroot "${MNT}" /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin rc-update add "${svc}" boot \
+        || die "Failed to enable OpenRC boot service: ${svc}"
 done
 for svc in sshd chronyd dnsmasq containerd docker r28s-webui r28s-vpn-watch; do
-    chroot "${MNT}" /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin rc-update add "${svc}" default >/dev/null 2>&1 || true
+    chroot "${MNT}" /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin rc-update add "${svc}" default \
+        || die "Failed to enable OpenRC default service: ${svc}"
 done
 
 # Replace temporary build DNS with clean local resolver symlink/file

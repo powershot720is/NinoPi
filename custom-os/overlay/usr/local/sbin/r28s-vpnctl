@@ -2,7 +2,14 @@
 # Native VPN controller (WireGuard, AmneziaWG, sing-box, OpenVPN)
 set -euo pipefail
 
-mkdir -p /etc/wireguard /etc/sing-box /etc/openvpn /var/log/r28s
+mkdir -p /etc/wireguard /etc/amnezia/amneziawg /etc/sing-box /etc/openvpn /var/log/r28s
+chmod 0700 /etc/wireguard /etc/amnezia/amneziawg
+
+load_awg_kmod() {
+    if ! lsmod 2>/dev/null | grep -q '^amneziawg '; then
+        modprobe amneziawg >/dev/null 2>&1 || true
+    fi
+}
 
 cmd="${1:-status}"
 case "${cmd}" in
@@ -38,32 +45,35 @@ case "${cmd}" in
             '{wg_up: $wg_up, awg_up: $awg_up, awg_available: $awg_avail, singbox_up: $singbox_up, ovpn_up: $ovpn_up, wg_conf: $wg_conf, awg_conf: $awg_conf, singbox_conf: $singbox_conf, ovpn_conf: $ovpn_conf}'
         ;;
     wg-save)
-        cat > /etc/wireguard/wg0.conf
+        tr -d '\r' > /etc/wireguard/wg0.conf
         chmod 0600 /etc/wireguard/wg0.conf
         ;;
     wg-up)
         [ -s /etc/wireguard/wg0.conf ] || { echo "Missing /etc/wireguard/wg0.conf" >&2; exit 1; }
-        wg-quick down wg0 >/dev/null 2>&1 || true
-        wg-quick up wg0
+        wg-quick down /etc/wireguard/wg0.conf >/dev/null 2>&1 || true
+        wg-quick up /etc/wireguard/wg0.conf
         /usr/local/sbin/r28s-fwapply >/dev/null 2>&1 || true
         ;;
     wg-down)
-        wg-quick down wg0 >/dev/null 2>&1 || true
+        wg-quick down /etc/wireguard/wg0.conf >/dev/null 2>&1 || true
         /usr/local/sbin/r28s-fwapply >/dev/null 2>&1 || true
         ;;
     awg-save)
-        cat > /etc/wireguard/awg0.conf
+        tr -d '\r' > /etc/wireguard/awg0.conf
         chmod 0600 /etc/wireguard/awg0.conf
+        ln -sf /etc/wireguard/awg0.conf /etc/amnezia/amneziawg/awg0.conf
         ;;
     awg-up)
         command -v awg-quick >/dev/null 2>&1 || { echo "AmneziaWG tools not installed in this image" >&2; exit 1; }
         [ -s /etc/wireguard/awg0.conf ] || { echo "Missing /etc/wireguard/awg0.conf" >&2; exit 1; }
-        awg-quick down awg0 >/dev/null 2>&1 || true
-        awg-quick up awg0
+        ln -sf /etc/wireguard/awg0.conf /etc/amnezia/amneziawg/awg0.conf
+        load_awg_kmod
+        awg-quick down /etc/wireguard/awg0.conf >/dev/null 2>&1 || true
+        awg-quick up /etc/wireguard/awg0.conf
         /usr/local/sbin/r28s-fwapply >/dev/null 2>&1 || true
         ;;
     awg-down)
-        command -v awg-quick >/dev/null 2>&1 && awg-quick down awg0 >/dev/null 2>&1 || true
+        command -v awg-quick >/dev/null 2>&1 && awg-quick down /etc/wireguard/awg0.conf >/dev/null 2>&1 || true
         /usr/local/sbin/r28s-fwapply >/dev/null 2>&1 || true
         ;;
     singbox-save)
@@ -75,9 +85,17 @@ case "${cmd}" in
         ;;
     singbox-start)
         [ -s /etc/sing-box/config.json ] || { echo "Missing /etc/sing-box/config.json" >&2; exit 1; }
+        if ! sing-box check -c /etc/sing-box/config.json >/var/log/r28s/sing-box.log 2>&1; then
+            cat /var/log/r28s/sing-box.log >&2
+            exit 1
+        fi
         pkill -x sing-box 2>/dev/null || true
-        nohup sing-box run -c /etc/sing-box/config.json >/var/log/r28s/sing-box.log 2>&1 &
+        nohup sing-box run -c /etc/sing-box/config.json >>/var/log/r28s/sing-box.log 2>&1 &
         sleep 1
+        if ! pgrep -x sing-box >/dev/null 2>&1; then
+            tail -n 30 /var/log/r28s/sing-box.log >&2 || echo "sing-box failed to start" >&2
+            exit 1
+        fi
         /usr/local/sbin/r28s-fwapply >/dev/null 2>&1 || true
         ;;
     singbox-stop)
@@ -85,7 +103,7 @@ case "${cmd}" in
         /usr/local/sbin/r28s-fwapply >/dev/null 2>&1 || true
         ;;
     ovpn-save)
-        cat > /etc/openvpn/client.conf
+        tr -d '\r' > /etc/openvpn/client.conf
         chmod 0600 /etc/openvpn/client.conf
         ;;
     ovpn-start)
@@ -93,6 +111,10 @@ case "${cmd}" in
         pkill -x openvpn 2>/dev/null || true
         nohup openvpn --config /etc/openvpn/client.conf --log /var/log/r28s/openvpn.log --daemon r28s-ovpn
         sleep 1
+        if ! pgrep -x openvpn >/dev/null 2>&1; then
+            tail -n 30 /var/log/r28s/openvpn.log >&2 || echo "openvpn failed to start" >&2
+            exit 1
+        fi
         /usr/local/sbin/r28s-fwapply >/dev/null 2>&1 || true
         ;;
     ovpn-stop)
