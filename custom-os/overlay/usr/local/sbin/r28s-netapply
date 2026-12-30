@@ -99,8 +99,16 @@ pkill -f "hostapd.*r28s.conf" 2>/dev/null || true
 if [ "${WIFI_EN}" = "true" ] && ! ip link show "${WIFI_IF}" >/dev/null 2>&1; then
     modprobe aic8800_bsp 2>/dev/null || true
     modprobe aic8800_fdrv 2>/dev/null || true
-    for _w in 1 2 3 4 5 6 7 8 9 10; do
-        ip link show "${WIFI_IF}" >/dev/null 2>&1 && break
+    for _w in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+        if ip link show "${WIFI_IF}" >/dev/null 2>&1; then
+            break
+        fi
+        # Fallback if wireless interface got a different name than wlan0
+        _cand="$(ls /sys/class/net 2>/dev/null | while read -r _n; do [ -d "/sys/class/net/${_n}/phy80211" ] && { echo "${_n}"; break; }; done || true)"
+        if [ -n "${_cand}" ]; then
+            WIFI_IF="${_cand}"
+            break
+        fi
         sleep 0.5
     done
 fi
@@ -431,6 +439,7 @@ if [ -w /dev/console ]; then
         echo "  R28S-OS Ready (${HOSTNAME_VAL})"
         echo "  LAN (br-lan / ${LAN_IF}): http://${LAN_IP}/"
         echo "  WAN (${WAN_IF}): ${WAN_CUR:-pending}"
+        echo "  Wi-Fi (${WIFI_IF}): enabled=${WIFI_EN} SSID=${WIFI_SSID} PASS=${WIFI_PASS}"
         echo "  WebUI login: admin / r28s-admin"
         echo "  SSH login:   root (без пароля)"
         echo "=================================================="
