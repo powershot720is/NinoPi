@@ -115,7 +115,7 @@ fi
 
 # 8. Key Alpine router/container binaries present
 MISSING_BINS=""
-for b in nft dnsmasq docker adb sing-box wg jq hostapd iw lsusb; do
+for b in nft dnsmasq docker adb sing-box openconnect wg jq hostapd iw lsusb; do
     found=0
     for d in bin sbin usr/bin usr/sbin usr/local/bin usr/local/sbin; do
         if [ -x "${MNT}/${d}/${b}" ] || [ -L "${MNT}/${d}/${b}" ]; then
@@ -143,7 +143,7 @@ check_in_mnt() {
     fi
     [ -e "${full}" ]
 }
-for l in etc/network/interfaces etc/docker/daemon.json etc/conf.d/dnsmasq etc/amnezia/amneziawg usr/local/sbin/r28s-autologin usr/local/sbin/r28s-dockerctl usr/local/sbin/r28s-udhcpc-script usr/local/sbin/r28s-ifmap usr/lib/libbrotlienc.so.1 etc/runlevels/sysinit/cgroups etc/runlevels/boot/networking etc/runlevels/boot/r28s-zram etc/runlevels/boot/r28s-firstboot etc/runlevels/boot/r28s-network etc/runlevels/boot/r28s-firewall etc/runlevels/default/containerd etc/runlevels/default/docker etc/runlevels/default/r28s-webui etc/runlevels/default/r28s-vpn-watch etc/runlevels/default/dnsmasq etc/runlevels/default/sshd; do
+for l in etc/network/interfaces etc/docker/daemon.json etc/conf.d/dnsmasq etc/amnezia/amneziawg etc/openconnect usr/local/sbin/r28s-autologin usr/local/sbin/r28s-dockerctl usr/local/sbin/r28s-udhcpc-script usr/local/sbin/r28s-ifmap usr/lib/libbrotlienc.so.1 etc/runlevels/sysinit/cgroups etc/runlevels/boot/networking etc/runlevels/boot/r28s-zram etc/runlevels/boot/r28s-firstboot etc/runlevels/boot/r28s-network etc/runlevels/boot/r28s-firewall etc/runlevels/default/containerd etc/runlevels/default/docker etc/runlevels/default/r28s-webui etc/runlevels/default/r28s-vpn-watch etc/runlevels/default/dnsmasq etc/runlevels/default/sshd; do
     check_in_mnt "${l}" || MISSING_RC="${MISSING_RC} ${l}"
 done
 if grep -q '^rc_need=' "${MNT}/etc/conf.d/dnsmasq" 2>/dev/null; then

@@ -177,13 +177,31 @@ chroot "${MNT}" /sbin/apk add --no-cache \
     iproute2 iproute2-tc nftables iptables iptables-legacy ipset conntrack-tools \
     ethtool bridge-utils ppp ppp-pppoe vlan iputils \
     dnsmasq hostapd wpa_supplicant iw wireless-regdb \
-    wireguard-tools openvpn strongswan stunnel tor sing-box \
+    wireguard-tools openvpn openconnect vpnc strongswan stunnel tor \
     docker docker-cli docker-openrc containerd containerd-openrc runc android-tools squashfs-tools fuse3 zram-init \
     util-linux e2fsprogs e2fsprogs-extra dosfstools exfatprogs parted sfdisk lsblk gptfdisk \
     usbutils usb-modeswitch i2c-tools pciutils \
     htop iftop iotop iptraf-ng tcpdump mtr iperf3 nmap fping whois bind-tools \
     curl wget jq socat tmux mc vim nano rsync vnstat avahi lldpd inadyn \
     linux-firmware-rtl_nic linux-firmware-rtw88 linux-firmware-mediatek
+
+# Install sing-box-extended v1.14.10-extended-2.7.6 (native ARM64 musl)
+SBX_VER="1.14.10-extended-2.7.6"
+SBX_TARBALL="sing-box-${SBX_VER}-linux-arm64-musl.tar.gz"
+SBX_SHA256="98ad6c8129bbcd8061f1655ff5b14d07d85f591fc45549c1b60b36e2026a5916"
+SBX_URL="https://github.com/shtorm-7/sing-box-extended/releases/download/v${SBX_VER}/${SBX_TARBALL}"
+log "Installing sing-box-extended ${SBX_VER} (linux-arm64-musl) ..."
+SBX_TAR="$(find_or_fetch "${SBX_TARBALL}" "${SBX_SHA256}" "${SBX_URL}")"
+SBX_TMP="$(mktemp -d "${COS_WORK_DIR}/sbx.XXXXXX")"
+tar -xzf "${SBX_TAR}" -C "${SBX_TMP}"
+SBX_BIN="$(find "${SBX_TMP}" -type f -name sing-box | head -n1)"
+[ -n "${SBX_BIN}" ] && [ -s "${SBX_BIN}" ] || die "sing-box binary not found inside ${SBX_TARBALL}"
+mkdir -p "${MNT}/usr/local/bin" "${MNT}/usr/bin"
+cp -f "${SBX_BIN}" "${MNT}/usr/local/bin/sing-box"
+chmod 0755 "${MNT}/usr/local/bin/sing-box"
+ln -sf /usr/local/bin/sing-box "${MNT}/usr/bin/sing-box"
+rm -rf "${SBX_TMP}"
+chroot "${MNT}" /usr/local/bin/sing-box version || die "sing-box-extended failed to execute in Alpine chroot"
 
 # Copy kernel, DTBs, modules, optional firmware & OOT binaries
 log "Installing kernel ${ACTUAL_KREL}, DTBs, modules, and r28s-webui ..."
@@ -215,8 +233,8 @@ chmod 0755 "${MNT}/usr/local/bin/r28s-webui"
 
 # Copy system overlay (pure LF, executable bits enforced)
 cp -af "${COS_DIR}/overlay/." "${MNT}/"
-mkdir -p "${MNT}/etc/amnezia/amneziawg" "${MNT}/etc/wireguard"
-chmod 0700 "${MNT}/etc/amnezia/amneziawg" "${MNT}/etc/wireguard"
+mkdir -p "${MNT}/etc/amnezia/amneziawg" "${MNT}/etc/wireguard" "${MNT}/etc/openconnect"
+chmod 0700 "${MNT}/etc/amnezia/amneziawg" "${MNT}/etc/wireguard" "${MNT}/etc/openconnect"
 chmod 0755 "${MNT}/etc/init.d/"r28s-* "${MNT}/usr/local/sbin/"r28s-*
 cp -f "${K_ART}/oot-modules.txt" "${MNT}/etc/r28s/oot-modules.txt"
 

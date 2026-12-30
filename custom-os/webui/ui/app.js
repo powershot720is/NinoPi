@@ -981,8 +981,10 @@ async function loadNativeVPN() {
     $("cfg-awg").value = v.awg_conf || "";
     $("cfg-sb").value = v.singbox_conf || "";
     $("cfg-ovpn").value = v.ovpn_conf || "";
+    if ($("cfg-oc")) $("cfg-oc").value = v.openconnect_conf || "";
     const setBadge = (id, on, extra = "") => {
       const el = $(id);
+      if (!el) return;
       el.textContent = (on ? "активен" : "выключен") + extra;
       el.classList.toggle("ok", !!on);
     };
@@ -990,6 +992,7 @@ async function loadNativeVPN() {
     setBadge("badge-awg", v.awg_up, v.awg_available ? "" : " (модуль не собран)");
     setBadge("badge-sb", v.singbox_up);
     setBadge("badge-ovpn", v.ovpn_up);
+    setBadge("badge-oc", v.openconnect_up, v.openconnect_available === false ? " (не установлен)" : "");
   } catch (e) { toast(e.message, true); }
 }
 
@@ -1846,6 +1849,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (action === "awg-save") body.content = $("cfg-awg").value;
       if (action === "singbox-save") body.content = $("cfg-sb").value;
       if (action === "ovpn-save") body.content = $("cfg-ovpn").value;
+      if (action === "oc-save") body.content = $("cfg-oc").value;
       try { await api("/api/vpn", { method: "POST", body }); toast("Выполнено: " + action); loadNativeVPN(); }
       catch (e) { toast(e.message, true); }
     };

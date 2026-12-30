@@ -173,7 +173,7 @@
           <button class="vless-tab-btn active" data-vtab="onserver" data-i18n="vpn_tab_onserver">VPN Client OnServer</button>
           <button class="vless-tab-btn" data-vtab="routes" data-i18n="vpn_tab_routes">Профили маршрутизации</button>
           <button class="vless-tab-btn" data-vtab="zapret" data-i18n="vpn_tab_zapret">Zapret / Anti-DPI</button>
-          <button class="vless-tab-btn" data-vtab="native" data-i18n="vpn_tab_native">WireGuard / AWG / OpenVPN</button>
+          <button class="vless-tab-btn" data-vtab="native" data-i18n="vpn_tab_native">WireGuard / AWG / OpenVPN / OpenConnect</button>
         </div>
 
         <!-- SUBPANEL: OnServer -->
@@ -513,6 +513,11 @@
               <div class="row between"><h3>OpenVPN</h3><span id="badge-ovpn" class="badge">—</span></div>
               <textarea id="cfg-ovpn" rows="10" placeholder="client&#10;dev tun"></textarea>
               <div class="row gap"><button class="btn" data-vpn="ovpn-save" data-i18n="save">Сохранить</button><button class="btn primary" data-vpn="ovpn-start" data-i18n="start">Запустить</button><button class="btn danger" data-vpn="ovpn-stop" data-i18n="stop">Остановить</button></div>
+            </div>
+            <div class="card">
+              <div class="row between"><h3>OpenConnect (tun1)</h3><span id="badge-oc" class="badge">—</span></div>
+              <textarea id="cfg-oc" rows="8" placeholder="server=vpn.example.com:443&#10;protocol=anyconnect&#10;user=username&#10;password=secret&#10;authgroup=&#10;servercert="></textarea>
+              <div class="row gap"><button class="btn" data-vpn="oc-save" data-i18n="save">Сохранить</button><button class="btn primary" data-vpn="oc-start" data-i18n="start">Запустить</button><button class="btn danger" data-vpn="oc-stop" data-i18n="stop">Остановить</button></div>
             </div>
           </div>
         </div>
@@ -1148,6 +1153,7 @@
                   <option value="dnsmasq">dnsmasq</option>
                   <option value="singbox">sing-box</option>
                   <option value="openvpn">openvpn</option>
+                  <option value="openconnect">openconnect</option>
                   <option value="docker">docker (демон)</option>
                   <option value="microg">microG</option>
                 </select>

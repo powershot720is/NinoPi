@@ -621,7 +621,12 @@ func makeListRouteRule(outbound, raw string) []map[string]any {
 	if len(domains)+len(suffixes)+len(keywords)+len(regexes)+len(cidrs) == 0 {
 		return nil
 	}
-	rule := map[string]any{"outbound": outbound}
+	rule := map[string]any{}
+	if outbound == "block" {
+		rule["action"] = "reject"
+	} else {
+		rule["outbound"] = outbound
+	}
 	if len(domains) > 0 {
 		rule["domain"] = domains
 	}
@@ -763,7 +768,12 @@ func buildSingBoxConfig(p VPNProfile, rp RouteProfile, st VPNClientSettings) ([]
 			rules = append(rules, map[string]any{"protocol": "dns", "action": "hijack-dns"})
 		}
 	}
-	if st.PrivateOutbound == "direct" || st.PrivateOutbound == "proxy" || st.PrivateOutbound == "block" {
+	if st.PrivateOutbound == "block" {
+		rules = append(rules, map[string]any{
+			"ip_is_private": true,
+			"action":        "reject",
+		})
+	} else if st.PrivateOutbound == "direct" || st.PrivateOutbound == "proxy" {
 		rules = append(rules, map[string]any{
 			"ip_is_private": true,
 			"outbound":      st.PrivateOutbound,
@@ -782,12 +792,20 @@ func buildSingBoxConfig(p VPNProfile, rp RouteProfile, st VPNClientSettings) ([]
 				}
 				ruleCopy[k] = v
 			}
+			// sing-box 1.13+/1.14 removed legacy "block" outbound in favor of action:"reject"
+			if ob, ok := ruleCopy["outbound"].(string); ok && ob == "block" {
+				delete(ruleCopy, "outbound")
+				ruleCopy["action"] = "reject"
+			}
 			rules = append(rules, ruleCopy)
 		}
 	}
 
 	finalOut := rp.Final
-	if finalOut != "direct" && finalOut != "block" {
+	if finalOut == "block" {
+		rules = append(rules, map[string]any{"action": "reject"})
+		finalOut = "direct"
+	} else if finalOut != "direct" {
 		finalOut = "proxy"
 	}
 
@@ -858,7 +876,6 @@ func buildSingBoxConfig(p VPNProfile, rp RouteProfile, st VPNClientSettings) ([]
 		"outbounds": []map[string]any{
 			proxyOut,
 			{"type": "direct", "tag": "direct"},
-			{"type": "block", "tag": "block"},
 		},
 		"route": map[string]any{
 			"auto_detect_interface":   st.AutoDetectIface,
@@ -927,11 +944,14 @@ func (s *Server) handleVPNClientState(w http.ResponseWriter, r *http.Request) {
 	awgRunning := awgErr == nil
 	_, ovpnErr := runCmd(2*time.Second, "pgrep", "-x", "openvpn")
 	ovpnRunning := ovpnErr == nil
+	_, ocErr := runCmd(2*time.Second, "pgrep", "-x", "openconnect")
+	ocRunning := ocErr == nil
 
 	sbOK, sbVer := detectCmdVersion("sing-box", "version")
 	wgOK, wgVer := detectCmdVersion("wg", "--version")
 	awgOK, awgVer := detectCmdVersion("awg", "--version")
 	ovpnOK, ovpnVer := detectCmdVersion("openvpn", "--version")
+	ocOK, ocVer := detectCmdVersion("openconnect", "--version")
 	nfqOK, nfqVer := detectCmdVersion("nfqws2", "--version")
 
 	activeName := ""
@@ -963,10 +983,11 @@ func (s *Server) handleVPNClientState(w http.ResponseWriter, r *http.Request) {
 		"active_name": activeName,
 		"active_host": activeHost,
 		"cores": []map[string]any{
-			{"id": "sing-box", "name": "sing-box (Throne / VLESS / Reality / Hysteria2)", "installed": sbOK, "version": sbVer, "running": sbRunning},
+			{"id": "sing-box", "name": "sing-box-extended (VLESS / Reality / Hysteria2 / XHTTP)", "installed": sbOK, "version": sbVer, "running": sbRunning},
 			{"id": "wireguard", "name": "WireGuard", "installed": wgOK, "version": wgVer, "running": wgRunning},
 			{"id": "amneziawg", "name": "AmneziaWG", "installed": awgOK, "version": awgVer, "running": awgRunning},
 			{"id": "openvpn", "name": "OpenVPN", "installed": ovpnOK, "version": ovpnVer, "running": ovpnRunning},
+			{"id": "openconnect", "name": "OpenConnect (AnyConnect / GP / Pulse / Fortinet)", "installed": ocOK, "version": ocVer, "running": ocRunning},
 		},
 		"zapret_installed": nfqOK,
 		"zapret_version":   nfqVer,

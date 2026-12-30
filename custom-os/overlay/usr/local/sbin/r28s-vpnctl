@@ -2,8 +2,8 @@
 # Native VPN controller (WireGuard, AmneziaWG, sing-box, OpenVPN)
 set -euo pipefail
 
-mkdir -p /etc/wireguard /etc/amnezia/amneziawg /etc/sing-box /etc/openvpn /var/log/r28s
-chmod 0700 /etc/wireguard /etc/amnezia/amneziawg
+mkdir -p /etc/wireguard /etc/amnezia/amneziawg /etc/sing-box /etc/openvpn /etc/openconnect /var/log/r28s
+chmod 0700 /etc/wireguard /etc/amnezia/amneziawg /etc/openconnect
 
 load_awg_kmod() {
     if ! lsmod 2>/dev/null | grep -q '^amneziawg '; then
@@ -24,6 +24,10 @@ case "${cmd}" in
         pgrep -x sing-box >/dev/null 2>&1 && sb_up="true"
         ovpn_up="false"
         pgrep -x openvpn >/dev/null 2>&1 && ovpn_up="true"
+        oc_up="false"
+        pgrep -x openconnect >/dev/null 2>&1 && oc_up="true"
+        oc_avail="false"
+        command -v openconnect >/dev/null 2>&1 && oc_avail="true"
         wg_cfg=""
         [ -f /etc/wireguard/wg0.conf ] && wg_cfg="$(cat /etc/wireguard/wg0.conf)"
         awg_cfg=""
@@ -32,17 +36,22 @@ case "${cmd}" in
         [ -f /etc/sing-box/config.json ] && sb_cfg="$(cat /etc/sing-box/config.json)"
         ovpn_cfg=""
         [ -f /etc/openvpn/client.conf ] && ovpn_cfg="$(cat /etc/openvpn/client.conf)"
+        oc_cfg=""
+        [ -f /etc/openconnect/client.conf ] && oc_cfg="$(cat /etc/openconnect/client.conf)"
         jq -n \
             --argjson wg_up "${wg_up}" \
             --argjson awg_up "${awg_up}" \
             --argjson awg_avail "${awg_avail}" \
             --argjson singbox_up "${sb_up}" \
             --argjson ovpn_up "${ovpn_up}" \
+            --argjson oc_up "${oc_up}" \
+            --argjson oc_avail "${oc_avail}" \
             --arg wg_conf "${wg_cfg}" \
             --arg awg_conf "${awg_cfg}" \
             --arg singbox_conf "${sb_cfg}" \
             --arg ovpn_conf "${ovpn_cfg}" \
-            '{wg_up: $wg_up, awg_up: $awg_up, awg_available: $awg_avail, singbox_up: $singbox_up, ovpn_up: $ovpn_up, wg_conf: $wg_conf, awg_conf: $awg_conf, singbox_conf: $singbox_conf, ovpn_conf: $ovpn_conf}'
+            --arg oc_conf "${oc_cfg}" \
+            '{wg_up: $wg_up, awg_up: $awg_up, awg_available: $awg_avail, singbox_up: $singbox_up, ovpn_up: $ovpn_up, openconnect_up: $oc_up, openconnect_available: $oc_avail, wg_conf: $wg_conf, awg_conf: $awg_conf, singbox_conf: $singbox_conf, ovpn_conf: $ovpn_conf, openconnect_conf: $oc_conf}'
         ;;
     wg-save)
         tr -d '\r' > /etc/wireguard/wg0.conf
@@ -121,8 +130,71 @@ case "${cmd}" in
         pkill -x openvpn 2>/dev/null || true
         /usr/local/sbin/r28s-fwapply >/dev/null 2>&1 || true
         ;;
+    oc-save)
+        tr -d '\r' > /etc/openconnect/client.conf
+        chmod 0600 /etc/openconnect/client.conf
+        ;;
+    oc-start)
+        command -v openconnect >/dev/null 2>&1 || { echo "openconnect is not installed in this image" >&2; exit 1; }
+        [ -s /etc/openconnect/client.conf ] || { echo "Missing /etc/openconnect/client.conf" >&2; exit 1; }
+        oc_server=""
+        oc_proto="anyconnect"
+        oc_user=""
+        oc_pass=""
+        oc_group=""
+        oc_cert=""
+        while IFS='=' read -r k v; do
+            k="${k#"${k%%[![:space:]]*}"}"
+            k="${k%"${k##*[![:space:]]}"}"
+            [ -z "${k}" ] && continue
+            case "${k}" in \#*) continue ;; esac
+            v="${v%$'\r'}"
+            case "${k}" in
+                server)     oc_server="${v}" ;;
+                protocol)   oc_proto="${v}" ;;
+                user)       oc_user="${v}" ;;
+                password)   oc_pass="${v}" ;;
+                authgroup)  oc_group="${v}" ;;
+                servercert) oc_cert="${v}" ;;
+            esac
+        done < /etc/openconnect/client.conf
+        [ -n "${oc_server}" ] || { echo "Missing server= in /etc/openconnect/client.conf" >&2; exit 1; }
+        case "${oc_proto}" in
+            anyconnect|nc|gp|pulse|f5|fortinet|array) ;;
+            *) oc_proto="anyconnect" ;;
+        esac
+        if [ -f /run/r28s-openconnect.pid ]; then
+            kill "$(cat /run/r28s-openconnect.pid)" 2>/dev/null || true
+            rm -f /run/r28s-openconnect.pid
+        fi
+        pkill -x openconnect 2>/dev/null || true
+        oc_args=(--background --pid-file=/run/r28s-openconnect.pid --interface=tun1 --non-inter --protocol="${oc_proto}")
+        [ -x /etc/vpnc/vpnc-script ] && oc_args+=(--script=/etc/vpnc/vpnc-script)
+        [ -n "${oc_user}" ] && oc_args+=(--user="${oc_user}")
+        [ -n "${oc_group}" ] && oc_args+=(--authgroup="${oc_group}")
+        [ -n "${oc_cert}" ] && oc_args+=(--servercert="${oc_cert}")
+        if [ -n "${oc_pass}" ]; then
+            printf '%s\n' "${oc_pass}" | openconnect "${oc_args[@]}" --passwd-on-stdin "${oc_server}" >/var/log/r28s/openconnect.log 2>&1 || true
+        else
+            openconnect "${oc_args[@]}" "${oc_server}" >/var/log/r28s/openconnect.log 2>&1 || true
+        fi
+        sleep 2
+        if ! pgrep -x openconnect >/dev/null 2>&1; then
+            tail -n 30 /var/log/r28s/openconnect.log >&2 || echo "openconnect failed to start" >&2
+            exit 1
+        fi
+        /usr/local/sbin/r28s-fwapply >/dev/null 2>&1 || true
+        ;;
+    oc-stop)
+        if [ -f /run/r28s-openconnect.pid ]; then
+            kill "$(cat /run/r28s-openconnect.pid)" 2>/dev/null || true
+            rm -f /run/r28s-openconnect.pid
+        fi
+        pkill -x openconnect 2>/dev/null || true
+        /usr/local/sbin/r28s-fwapply >/dev/null 2>&1 || true
+        ;;
     *)
-        echo "Usage: $0 {status|wg-save|wg-up|wg-down|awg-save|awg-up|awg-down|singbox-save|singbox-start|singbox-stop|ovpn-save|ovpn-start|ovpn-stop}" >&2
+        echo "Usage: $0 {status|wg-save|wg-up|wg-down|awg-save|awg-up|awg-down|singbox-save|singbox-start|singbox-stop|ovpn-save|ovpn-start|ovpn-stop|oc-save|oc-start|oc-stop}" >&2
         exit 1
         ;;
 esac

@@ -123,7 +123,7 @@ jobs:
       - name: Upload R28S-OS artifact bundle
         uses: actions/upload-artifact@v4
         with:
-          name: r28s-os-nanopi-r28s-${{ github.run_number }}
+          name: r28s-os-ext-nanopi-r28s-${{ github.run_number }}
           path: release-bundle/
           compression-level: 0
           retention-days: 30
@@ -132,11 +132,14 @@ jobs:
         if: ${{ inputs.publish_release }}
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: r28s-os-v1.0.0-run${{ github.run_number }}
-          name: "R28S-OS v1.0.0 (run #${{ github.run_number }})"
+          tag_name: r28s-os-ext-v1.0.0-run${{ github.run_number }}
+          name: "R28S-OS Extended (sing-box-extended + OpenConnect) v1.0.0 (run #${{ github.run_number }})"
           body: |
-            Custom lightweight Alpine Linux v3.23 (aarch64) router OS for FriendlyElec NanoPi R28S (1 GB RAM).
+            Separate extended edition of R28S-OS (Alpine Linux v3.23 aarch64) for FriendlyElec NanoPi R28S (base `r28s-os-v1.0.0-run6` remains untouched):
+            - `sing-box-extended` `v1.14.10-extended-2.7.6` (`linux-arm64-musl`)
+            - `OpenConnect` `9.12-r1` + `vpnc-script` (`tun1`, WebUI card + API + logs)
             - Default WebUI: http://192.168.10.1 (admin / r28s-admin)
+            - Default Wi-Fi: `R28S-Router` / `r28s123456`
             - Default SSH: root@192.168.10.1 (passwordless; UART0 autologin as root)
             - See verify-r28s-os.log and oot-modules.txt in attached files.
           files: release-bundle/*

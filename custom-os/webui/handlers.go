@@ -206,8 +206,9 @@ func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 		"netapply": "/var/log/r28s/netapply.log",
 		"fwapply":  "/var/log/r28s/fwapply.log",
 		"dnsmasq":  "/var/log/r28s/dnsmasq.log",
-		"singbox":  "/var/log/r28s/sing-box.log",
-		"openvpn":  "/var/log/r28s/openvpn.log",
+		"singbox":     "/var/log/r28s/sing-box.log",
+		"openvpn":     "/var/log/r28s/openvpn.log",
+		"openconnect": "/var/log/r28s/openconnect.log",
 		"docker":   "/var/log/docker.log",
 		"microg":   "/var/log/r28s/microg-install.log",
 		"dmesg":    "__dmesg__",
@@ -519,6 +520,7 @@ func (s *Server) handleVPNPost(w http.ResponseWriter, r *http.Request) {
 		"awg-save": true, "awg-up": true, "awg-down": true,
 		"singbox-save": true, "singbox-start": true, "singbox-stop": true,
 		"ovpn-save": true, "ovpn-start": true, "ovpn-stop": true,
+		"oc-save": true, "oc-start": true, "oc-stop": true,
 	}
 	if !allowed[req.Action] {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid vpn action"})
