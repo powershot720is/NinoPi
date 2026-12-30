@@ -38,7 +38,7 @@ else
 	setenv root_arg LABEL=${root_label}
 fi
 
-setenv bootargs "console=${console} root=${root_arg} rootfstype=ext4 rootwait rw cgroup_enable=memory swapaccount=1 psi=1 usbcore.autosuspend=-1 ${extra_bootargs}"
+setenv bootargs "console=${console} root=${root_arg} rootfstype=ext4 rootwait rw cgroup_enable=memory swapaccount=1 cgroup_no_v1=all psi=1 usbcore.autosuspend=-1 ${extra_bootargs}"
 echo "Bootargs: ${bootargs}"
 
 echo "Loading DTB: dtbs/${fdtfile}"

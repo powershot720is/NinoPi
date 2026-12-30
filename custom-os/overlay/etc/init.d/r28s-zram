@@ -22,6 +22,12 @@ start() {
         swapon -p 100 /dev/zram0 2>/dev/null || true
     fi
 
+    mkdir -p /sys/fs/cgroup
+    if ! mountpoint -q /sys/fs/cgroup 2>/dev/null; then
+        mount -t cgroup2 -o nsdelegate,memory_recursiveprot cgroup2 /sys/fs/cgroup 2>/dev/null \
+            || mount -t cgroup2 none /sys/fs/cgroup 2>/dev/null || true
+    fi
+
     mkdir -p /dev/binderfs
     if ! mountpoint -q /dev/binderfs 2>/dev/null; then
         mount -t binder binder /dev/binderfs 2>/dev/null || true

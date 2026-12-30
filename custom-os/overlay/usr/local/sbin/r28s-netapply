@@ -224,7 +224,6 @@ deny_mac_file=/etc/hostapd/r28s.deny"
         echo "beacon_int=${WIFI_BEACON}"
         echo "dtim_period=${WIFI_DTIM}"
         echo "max_num_sta=${WIFI_MAX_STA}"
-        echo "wps_state=0"
         echo "auth_algs=1"
         [ "${WIFI_WMM}" = "true" ] && echo "wmm_enabled=1" || echo "wmm_enabled=0"
         [ "${WIFI_HIDDEN}" = "true" ] && echo "ignore_broadcast_ssid=1" || echo "ignore_broadcast_ssid=0"
@@ -415,12 +414,13 @@ if rc-service dnsmasq status >/dev/null 2>&1; then
 else
     rc-service -D dnsmasq start >/dev/null 2>&1 || rc-service dnsmasq start >/dev/null 2>&1 || true
 fi
-# Fallback: if OpenRC did not spawn dnsmasq yet, launch it directly so LAN DHCP always works
-if command -v dnsmasq >/dev/null 2>&1 && ! pgrep -x dnsmasq >/dev/null 2>&1; then
+sleep 1
+# Fallback: if OpenRC did not spawn dnsmasq, launch it directly so LAN DHCP always works
+if command -v dnsmasq >/dev/null 2>&1 && ! rc-service dnsmasq status >/dev/null 2>&1 && ! pgrep -f '/usr/sbin/dnsmasq' >/dev/null 2>&1; then
     echo "[$(date -u +%FT%TZ)] WARN: rc-service did not start dnsmasq, launching directly"
     /usr/sbin/dnsmasq -C /etc/dnsmasq.conf >>/var/log/r28s/netapply.log 2>&1 || true
 fi
-echo "[$(date -u +%FT%TZ)] dnsmasq running=$(pgrep -x dnsmasq >/dev/null 2>&1 && echo yes || echo no)"
+echo "[$(date -u +%FT%TZ)] dnsmasq running=$(pgrep -f '/usr/sbin/dnsmasq' >/dev/null 2>&1 && echo yes || echo no)"
 
 # Update /etc/hosts for local router resolution
 cat > /etc/hosts <<EOF

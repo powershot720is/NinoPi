@@ -199,9 +199,14 @@ if [ -d "${K_ART}/firmware" ] && [ -n "$(ls -A "${K_ART}/firmware" 2>/dev/null |
 fi
 
 if [ -d "${K_ART}/oot-bin" ] && [ -n "$(ls -A "${K_ART}/oot-bin" 2>/dev/null || true)" ]; then
-    mkdir -p "${MNT}/usr/local/bin"
+    mkdir -p "${MNT}/usr/local/bin" "${MNT}/usr/bin"
     cp -f "${K_ART}/oot-bin/"* "${MNT}/usr/local/bin/"
     chmod 0755 "${MNT}/usr/local/bin/"*
+    for ob in awg awg-quick; do
+        if [ -x "${MNT}/usr/local/bin/${ob}" ]; then
+            ln -sf "/usr/local/bin/${ob}" "${MNT}/usr/bin/${ob}"
+        fi
+    done
 fi
 
 mkdir -p "${MNT}/usr/local/bin"
@@ -298,7 +303,7 @@ LABEL r28s-os
     LINUX /Image
     INITRD /initrd.img
     FDT /dtbs/rockchip/rk3528-nanopi-r28s.dtb
-    APPEND console=ttyS0,1500000n8 root=LABEL=R28SROOT rootfstype=ext4 rootwait rw cgroup_enable=memory swapaccount=1 psi=1 usbcore.autosuspend=-1
+    APPEND console=ttyS0,1500000n8 root=LABEL=R28SROOT rootfstype=ext4 rootwait rw cgroup_enable=memory swapaccount=1 cgroup_no_v1=all psi=1 usbcore.autosuspend=-1
 EOF
 
 # Core system config files

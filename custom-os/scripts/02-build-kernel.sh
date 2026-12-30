@@ -87,6 +87,8 @@ assert_sym 'CONFIG_NETFILTER_XT_MATCH_PHYSDEV=y'
 assert_sym 'CONFIG_NETFILTER_XT_TARGET_TCPMSS=y'
 assert_sym 'CONFIG_NETFILTER_XT_TARGET_REDIRECT=y'
 assert_sym 'CONFIG_IP_NF_TARGET_REDIRECT=y'
+assert_sym 'CONFIG_FW_LOADER_COMPRESS=y'
+assert_sym 'CONFIG_FW_LOADER_COMPRESS_ZSTD=y'
 assert_sym 'CONFIG_NFT_COMPAT=y'
 assert_off 'CONFIG_USB_OTG_DISABLE_EXTERNAL_HUB'
 assert_off 'CONFIG_DRM'
@@ -140,11 +142,13 @@ if [ "${BUILD_AMNEZIAWG}" = "1" ]; then
         find "${AWG_DIR}/src" -name 'amneziawg.ko' -exec cp -f {} "${K_ART}/modules/lib/modules/${ACTUAL_KREL}/extra/" \;
         echo "amneziawg.ko: BUILT" >> "${OOT_LOG}"
         if git clone --depth 1 https://github.com/amnezia-vpn/amneziawg-tools.git "${AWG_TOOLS_DIR}" 2>&1 \
-            && make -C "${AWG_TOOLS_DIR}/src" CC="${OS_CROSS_COMPILE}gcc" -j"${JOBS}" 2>&1; then
+            && make -C "${AWG_TOOLS_DIR}/src" CC="${OS_CROSS_COMPILE}gcc" LDFLAGS="-static" -j"${JOBS}" 2>&1; then
             cp -f "${AWG_TOOLS_DIR}/src/wg" "${K_ART}/oot-bin/awg"
             cp -f "${AWG_TOOLS_DIR}/src/wg-quick/linux.bash" "${K_ART}/oot-bin/awg-quick"
             chmod 0755 "${K_ART}/oot-bin/awg" "${K_ART}/oot-bin/awg-quick"
-            echo "amneziawg-tools: BUILT" >> "${OOT_LOG}"
+            file "${K_ART}/oot-bin/awg" | grep -qi 'statically linked' \
+                || die "Expected statically linked awg binary for Alpine/musl compatibility"
+            echo "amneziawg-tools: BUILT (static)" >> "${OOT_LOG}"
         else
             warn "amneziawg-tools build failed (non-fatal)"
             echo "amneziawg-tools: FAILED" >> "${OOT_LOG}"

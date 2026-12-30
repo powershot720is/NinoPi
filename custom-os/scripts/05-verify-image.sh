@@ -98,6 +98,8 @@ if [ -s "${K_CFG}" ] \
     && grep -q '^CONFIG_NETFILTER_XT_TARGET_TCPMSS=y$' "${K_CFG}" \
     && grep -q '^CONFIG_NETFILTER_XT_TARGET_REDIRECT=y$' "${K_CFG}" \
     && grep -q '^CONFIG_IP_NF_TARGET_REDIRECT=y$' "${K_CFG}" \
+    && grep -q '^CONFIG_FW_LOADER_COMPRESS=y$' "${K_CFG}" \
+    && grep -q '^CONFIG_FW_LOADER_COMPRESS_ZSTD=y$' "${K_CFG}" \
     && ! grep -qE '^CONFIG_(DRM|SOUND|MEDIA_SUPPORT)=[ym]$' "${K_CFG}"; then
     ok "6/11 Kernel config verified (initrd/reset-gpio/binderfs/zram/nftables ON; DRM/SOUND/MEDIA OFF)"
 else
@@ -149,6 +151,12 @@ if grep -q '^rc_need=' "${MNT}/etc/conf.d/dnsmasq" 2>/dev/null; then
 fi
 if grep -q 'parted.*---pretend-input-tty' "${MNT}/etc/init.d/r28s-firstboot" 2>/dev/null; then
     MISSING_RC="${MISSING_RC} firstboot-parted-hang"
+fi
+if grep -q '^[^#]*wps_state=' "${MNT}/usr/local/sbin/r28s-netapply" 2>/dev/null; then
+    MISSING_RC="${MISSING_RC} hostapd-wps_state-unsupported"
+fi
+if [ -x "${MNT}/usr/local/bin/awg" ] && ! file "${MNT}/usr/local/bin/awg" | grep -qi 'statically linked'; then
+    MISSING_RC="${MISSING_RC} awg-not-static"
 fi
 [ -x "${MNT}/usr/local/sbin/r28s-autologin" ] || MISSING_RC="${MISSING_RC} r28s-autologin-not-exec"
 [ -x "${MNT}/usr/local/sbin/r28s-udhcpc-script" ] || MISSING_RC="${MISSING_RC} r28s-udhcpc-script-not-exec"
