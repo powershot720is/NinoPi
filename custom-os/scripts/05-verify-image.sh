@@ -141,11 +141,15 @@ check_in_mnt() {
     fi
     [ -e "${full}" ]
 }
-for l in etc/network/interfaces etc/docker/daemon.json etc/conf.d/dnsmasq etc/amnezia/amneziawg usr/local/sbin/r28s-autologin usr/local/sbin/r28s-dockerctl usr/local/sbin/r28s-udhcpc-script usr/lib/libbrotlienc.so.1 etc/runlevels/sysinit/cgroups etc/runlevels/boot/networking etc/runlevels/boot/r28s-zram etc/runlevels/boot/r28s-firstboot etc/runlevels/boot/r28s-network etc/runlevels/boot/r28s-firewall etc/runlevels/default/containerd etc/runlevels/default/docker etc/runlevels/default/r28s-webui etc/runlevels/default/r28s-vpn-watch etc/runlevels/default/dnsmasq etc/runlevels/default/sshd; do
+for l in etc/network/interfaces etc/docker/daemon.json etc/conf.d/dnsmasq etc/amnezia/amneziawg usr/local/sbin/r28s-autologin usr/local/sbin/r28s-dockerctl usr/local/sbin/r28s-udhcpc-script usr/local/sbin/r28s-ifmap usr/lib/libbrotlienc.so.1 etc/runlevels/sysinit/cgroups etc/runlevels/boot/networking etc/runlevels/boot/r28s-zram etc/runlevels/boot/r28s-firstboot etc/runlevels/boot/r28s-network etc/runlevels/boot/r28s-firewall etc/runlevels/default/containerd etc/runlevels/default/docker etc/runlevels/default/r28s-webui etc/runlevels/default/r28s-vpn-watch etc/runlevels/default/dnsmasq etc/runlevels/default/sshd; do
     check_in_mnt "${l}" || MISSING_RC="${MISSING_RC} ${l}"
 done
+if grep -q '^rc_need=' "${MNT}/etc/conf.d/dnsmasq" 2>/dev/null; then
+    MISSING_RC="${MISSING_RC} dnsmasq-rc_need-deadlock"
+fi
 [ -x "${MNT}/usr/local/sbin/r28s-autologin" ] || MISSING_RC="${MISSING_RC} r28s-autologin-not-exec"
 [ -x "${MNT}/usr/local/sbin/r28s-udhcpc-script" ] || MISSING_RC="${MISSING_RC} r28s-udhcpc-script-not-exec"
+[ -x "${MNT}/usr/local/sbin/r28s-ifmap" ] || MISSING_RC="${MISSING_RC} r28s-ifmap-not-exec"
 [ -z "${MISSING_RC}" ] && ok "9/11 OpenRC runlevels, autologin, and libbrotlienc OK" || bad "9/11 Missing runlevel links/files:${MISSING_RC}"
 
 # 10. Overlay scripts are pure LF and executable

@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Resolve WAN and LAN interface names deterministically by kernel driver when
+# config.json uses the default eth0/eth1 names (prevents WAN/LAN swap if gmac1
+# defers probe behind PCIe r8169).
+#
+# Usage: r28s-ifmap <cfg_wan_if> <cfg_lan_if>
+# Prints: "<resolved_wan> <resolved_lan>"
+
+set -euo pipefail
+
+cfg_wan="${1:-eth0}"
+cfg_lan="${2:-eth1}"
+
+resolved_wan="${cfg_wan}"
+resolved_lan="${cfg_lan}"
+
+if [ "${cfg_wan}" = "eth0" ] && [ "${cfg_lan}" = "eth1" ]; then
+    gmac_if=""
+    pcie_if=""
+    for p in /sys/class/net/*; do
+        [ -e "${p}" ] || continue
+        name="$(basename "${p}")"
+        [ -L "${p}/device/driver" ] || continue
+        drv="$(basename "$(readlink -f "${p}/device/driver" 2>/dev/null || true)")"
+        case "${drv}" in
+            rk_gmac-dwmac|stmmac*|dwmac*)
+                [ -z "${gmac_if}" ] && gmac_if="${name}"
+                ;;
+            r8169|r8168|r8125)
+                [ -z "${pcie_if}" ] && pcie_if="${name}"
+                ;;
+        esac
+    done
+    # NanoPi R28S hardware mapping:
+    #   WAN = SoC GMAC1 + RTL8211F PHY (rk_gmac-dwmac)
+    #   LAN = PCIe Realtek RTL8111H (r8169)
+    if [ -n "${gmac_if}" ] && [ -n "${pcie_if}" ] && [ "${gmac_if}" != "${pcie_if}" ]; then
+        resolved_wan="${gmac_if}"
+        resolved_lan="${pcie_if}"
+    fi
+fi
+
+printf '%s %s\n' "${resolved_wan}" "${resolved_lan}"

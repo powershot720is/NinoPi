@@ -6,6 +6,10 @@ CFG="/etc/r28s/config.json"
 [ -f "${CFG}" ] || CFG="/etc/r28s/config.default.json"
 
 WAN_IF="$(jq -r '.wan_if // "eth0"' "${CFG}")"
+LAN_IF="$(jq -r '.lan_if // "eth1"' "${CFG}")"
+if [ -x /usr/local/sbin/r28s-ifmap ]; then
+    read -r WAN_IF LAN_IF < <(/usr/local/sbin/r28s-ifmap "${WAN_IF}" "${LAN_IF}")
+fi
 WAN_MODE="$(jq -r '.wan_mode // "dhcp"' "${CFG}")"
 if [ "${WAN_MODE}" = "pppoe" ]; then
     WAN_EGRESS="ppp0"

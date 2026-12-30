@@ -1,2 +1,3 @@
-# Ensure OpenRC starts dnsmasq only after r28s-network generates /etc/dnsmasq.d/r28s.conf
-rc_need="r28s-network"
+# Ensure OpenRC orders dnsmasq after r28s-network without creating a circular
+# rc_need deadlock when r28s-netapply starts dnsmasq during boot.
+rc_after="r28s-network"
